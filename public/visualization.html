@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>温湿度实时可视化</title>
+  <style>
+    body {
+      font-family: 微软雅黑;
+      max-width: 1000px;
+      margin: 30px auto;
+      padding: 20px;
+    }
+    h1 { text-align: center; color: #333; }
+    .chart-wrapper {
+      width: 100%;
+      height: 400px;
+      margin: 30px 0;
+      border: 1px solid #eee;
+      border-radius: 8px;
+      padding: 10px;
+      box-sizing: border-box;
+    }
+  </style>
+  <!-- 引入Socket.io（实时通信）和Chart.js（可视化） -->
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script> <!-- 在线CDN，无需本地安装 -->
+</head>
+<body>
+  <h1>📈 温湿度实时监控（Chart.js）</h1>
+  <!-- 温度图表容器 -->
+  <div class="chart-wrapper">
+    <canvas id="tempChart"></canvas>
+  </div>
+  <!-- 湿度图表容器 -->
+  <div class="chart-wrapper">
+    <canvas id="humChart"></canvas>
+  </div>
+
+  <script>
+    // 1. 连接后端Socket.io服务
+    const socket = io('http://localhost:3000');
+
+    // 2. 初始化图表（温度+湿度折线图）
+    // 温度图表配置
+    const tempCtx = document.getElementById('tempChart').getContext('2d');
+    const tempChart = new Chart(tempCtx, {
+      type: 'line', // 折线图类型
+      data: {
+        labels: [], // X轴：时间标签
+        datasets: [{
+          label: '实时温度（℃）',
+          data: [], // Y轴：温度数据
+          borderColor: '#e74c3c', // 线条颜色（红色）
+          backgroundColor: 'rgba(231, 76, 60, 0.1)', // 填充色
+          borderWidth: 2,
+          tension: 0.3, // 线条平滑度
+          fill: true // 填充线下区域
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: { title: { display: true, text: '采集时间' } },
+          y: { title: { display: true, text: '温度（℃）' }, min: 15, max: 35 } // 温度范围15-35℃
+        },
+        plugins: {
+          legend: { position: 'top' },
+          title: { display: true, text: '温度变化趋势（每2秒更新）' }
+        }
+      }
+    });
+
+    // 湿度图表配置
+    const humCtx = document.getElementById('humChart').getContext('2d');
+    const humChart = new Chart(humCtx, {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [{
+          label: '实时湿度（%）',
+          data: [],
+          borderColor: '#3498db', // 线条颜色（蓝色）
+          backgroundColor: 'rgba(52, 152, 219, 0.1)',
+          borderWidth: 2,
+          tension: 0.3,
+          fill: true
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: { title: { display: true, text: '采集时间' } },
+          y: { title: { display: true, text: '湿度（%）' }, min: 30, max: 70 } // 湿度范围30-70%
+        },
+        plugins: {
+          legend: { position: 'top' },
+          title: { display: true, text: '湿度变化趋势（每2秒更新）' }
+        }
+      }
+    });
+
+    // 3. 接收后端数据，更新图表
+    socket.on('newData', (data) => {
+      const time = data.formattedTime || new Date().toLocaleString(); // 格式化时间
+      const temp = parseFloat(data.temperature); // 温度转数字
+      const hum = parseFloat(data.humidity); // 湿度转数字
+
+      // 限制图表数据量（最多显示20个点，避免拥挤）
+      const maxPoints = 20;
+      if (tempChart.data.labels.length >= maxPoints) {
+        tempChart.data.labels.shift(); // 删除最早的时间标签
+        tempChart.data.datasets[0].data.shift(); // 删除最早的温度数据
+        humChart.data.labels.shift();
+        humChart.data.datasets[0].data.shift();
+      }
+
+      // 添加新数据
+      tempChart.data.labels.push(time);
+      tempChart.data.datasets[0].data.push(temp);
+      humChart.data.labels.push(time);
+      humChart.data.datasets[0].data.push(hum);
+
+      // 刷新图表
+      tempChart.update();
+      humChart.update();
+    });
+  </script>
+</body>
+</html>
